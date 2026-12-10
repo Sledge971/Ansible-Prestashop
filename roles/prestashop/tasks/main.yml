@@ -1,0 +1,214 @@
+---
+- name: Installer Apache et les dependances (famille Debian)
+  ansible.builtin.package:
+    name:
+      - apache2
+      - php
+      - libapache2-mod-php
+      - php-mysql
+      - php-gd
+      - php-curl
+      - php-xml
+      - php-mbstring
+      - php-zip
+      - php-intl
+      - php-cli
+      - unzip
+      - curl
+      - ca-certificates
+    state: present
+  when: ansible_os_family == 'Debian'
+
+- name: Installer Apache et les dependances (famille RedHat)
+  ansible.builtin.package:
+    name:
+      - httpd
+      - unzip
+      - curl
+      - ca-certificates
+      - php
+      - php-mysqlnd
+      - php-gd
+      - php-curl
+      - php-xml
+      - php-mbstring
+      - php-zip
+      - php-intl
+      - php-cli
+    state: present
+  when: ansible_os_family == 'RedHat'
+
+- name: Detecter le pare-feu present sur la machine
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/sbin/ufw
+    - /usr/bin/firewall-cmd
+  register: ps_firewall_bins
+
+- name: Regler les limites PHP requises par PrestaShop
+  ansible.builtin.copy:
+    dest: "{{ '/etc/php/99-prestashop.ini' if ansible_os_family == 'Debian' else '/etc/php.d/99-prestashop.ini' }}"
+    content: |
+      memory_limit = 512M
+      upload_max_filesize = 100M
+      post_max_size = 100M
+      max_execution_time = 300
+      max_input_vars = 5000
+  notify: Redemarrer Apache
+
+- name: Activer les modules Apache necessaires (Debian)
+  community.general.apache2_module:
+    name: "{{ item }}"
+    state: present
+  loop: [rewrite, headers, expires, ssl]
+  failed_when: false
+  notify: Redemarrer Apache
+  when: ansible_os_family == 'Debian'
+
+- name: Deployer le virtual host PrestaShop
+  ansible.builtin.template:
+    src: prestashop.conf.j2
+    dest: "{{ '/etc/apache2/sites-available/prestashop.conf'
+              if ansible_os_family == 'Debian' else '/etc/httpd/conf.d/prestashop.conf' }}"
+  notify: Redemarrer Apache
+
+- name: Activer le site et desactiver le site par defaut (Debian)
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/000-default.conf
+    state: absent
+  notify: Redemarrer Apache
+  when: ansible_os_family == 'Debian'
+
+- name: Activer le virtual host prestashop (Debian)
+  ansible.builtin.file:
+    src: /etc/apache2/sites-available/prestashop.conf
+    dest: /etc/apache2/sites-enabled/prestashop.conf
+    state: link
+  notify: Redemarrer Apache
+  when: ansible_os_family == 'Debian'
+
+- name: Telecharger PrestaShop {{ prestashop_version }}
+  ansible.builtin.get_url:
+    url: "{{ prestashop_download_url }}"
+    dest: "/tmp/prestashop_{{ prestashop_version }}.zip"
+    mode: "0644"
+    timeout: 300
+  register: prestashop_archive
+  until: prestashop_archive is succeeded
+  retries: 3
+  delay: 10
+
+- name: Creer le dossier d'installation {{ prestashop_install_dir }}
+  ansible.builtin.file:
+    path: "{{ prestashop_install_dir }}"
+    state: directory
+    owner: "{{ 'www-data' if ansible_os_family == 'Debian' else 'apache' }}"
+    group: "{{ 'www-data' if ansible_os_family == 'Debian' else 'apache' }}"
+    mode: "0755"
+
+- name: Extraire l'archive PrestaShop dans {{ prestashop_install_dir }}
+  ansible.builtin.unarchive:
+    src: "/tmp/prestashop_{{ prestashop_version }}.zip"
+    dest: "{{ prestashop_install_dir }}"
+    remote_src: true
+    creates: "{{ prestashop_install_dir }}/index.php"
+
+- name: Extraire l'archive interne de PrestaShop (zip dans zip)
+  ansible.builtin.shell: |
+    set -o pipefail
+    inner=$(find {{ prestashop_install_dir }} -maxdepth 1 -name 'prestashop*.zip' | head -n1)
+    if [ -n "$inner" ]; then
+      unzip -o "$inner" -d {{ prestashop_install_dir }}
+      rm -f "$inner"
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Corriger les droits du dossier PrestaShop
+  ansible.builtin.file:
+    path: "{{ prestashop_install_dir }}"
+    state: directory
+    recurse: true
+    owner: "{{ 'www-data' if ansible_os_family == 'Debian' else 'apache' }}"
+    group: "{{ 'www-data' if ansible_os_family == 'Debian' else 'apache' }}"
+    mode: "u=rwX,g=rX,o=rX"
+
+- name: Demarrer et activer Apache
+  ansible.builtin.service:
+    name: "{{ apache_service }}"
+    state: started
+    enabled: true
+
+- name: Attendre que le serveur web reponde sur le port {{ prestashop_http_port }}
+  ansible.builtin.wait_for:
+    port: "{{ prestashop_http_port }}"
+    timeout: 60
+
+- name: Attendre que la base MySQL {{ prestashop_db_host }}:{{ prestashop_db_port }} soit joignable
+  ansible.builtin.wait_for:
+    host: "{{ prestashop_db_host }}"
+    port: "{{ prestashop_db_port }}"
+    timeout: 60
+  when: prestashop_db_host != '127.0.0.1' and prestashop_db_host != 'localhost'
+
+- name: Lancer l'installateur CLI de PrestaShop (une seule fois)
+  ansible.builtin.command: >
+    php {{ prestashop_install_dir }}/install/index_cli.php
+    --domain={{ prestashop_domain }}
+    --db_server={{ prestashop_db_host }}:{{ prestashop_db_port }}
+    --db_name={{ prestashop_db_name }}
+    --db_user={{ prestashop_db_user }}
+    --db_password={{ prestashop_db_password }}
+    --db_create=0
+    --prefix=ps_
+    --name={{ prestashop_shop_name | quote }}
+    --country={{ prestashop_shop_country }}
+    --language={{ prestashop_shop_language }}
+    --email={{ prestashop_admin_email }}
+    --password={{ prestashop_admin_password }}
+    --rewrite=1
+    --ssl=0
+  args:
+    creates: "{{ prestashop_install_dir }}/config/settings.inc.php"
+    chdir: "{{ prestashop_install_dir }}"
+  register: prestashop_install
+  changed_when: prestashop_install.stdout | default('', true) | length > 0
+  failed_when: >
+    prestashop_install.rc != 0 or
+    'error' in prestashop_install.stdout | default('', true) | lower
+
+- name: Verifier que la boutique repond en HTTP sur le port {{ prestashop_http_port }}
+  ansible.builtin.shell: |
+    python3 - <<'PYEOF'
+    import socket
+    s = socket.create_connection(("127.0.0.1", {{ prestashop_http_port }}), timeout=10)
+    s.sendall(b"GET / HTTP/1.0\r\nHost: {{ prestashop_domain }}\r\n\r\n")
+    status = int(s.recv(200).split(b" ")[1])
+    s.close()
+    assert status in (200, 301, 302), status
+    print("HTTP %d OK" % status)
+    PYEOF
+  register: prestashop_http_check
+  retries: 5
+  delay: 5
+  until: prestashop_http_check.rc == 0
+  changed_when: false
+
+- name: Ouvrir le port HTTP {{ prestashop_http_port }} dans ufw (si present)
+  community.general.ufw:
+    rule: allow
+    port: "{{ prestashop_http_port }}"
+    proto: tcp
+  when: ps_firewall_bins.results[0].stat.exists
+  failed_when: false
+
+- name: Ouvrir le port HTTP {{ prestashop_http_port }} dans firewalld (si present)
+  ansible.posix.firewalld:
+    port: "{{ prestashop_http_port }}/tcp"
+    permanent: true
+    state: enabled
+    immediate: true
+  when: ps_firewall_bins.results[1].stat.exists
+  failed_when: false

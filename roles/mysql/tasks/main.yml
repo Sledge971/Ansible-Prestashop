@@ -1,0 +1,149 @@
+---
+- name: Detecter le pare-feu present sur la machine
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/sbin/ufw
+    - /usr/bin/firewall-cmd
+  register: mysql_firewall_bins
+
+- name: Installer le serveur MySQL/MariaDB et le driver Python
+  ansible.builtin.package:
+    name:
+      - "{{ mysql_pkg_server }}"
+      - "{{ mysql_pkg_python }}"
+    state: present
+  register: mysql_install
+
+- name: S'assurer que PyMySQL est disponible pour le module community.mysql
+  ansible.builtin.pip:
+    name: PyMySQL
+    state: present
+    executable: pip3
+  failed_when: false
+  when: ansible_os_family == 'RedHat'
+
+- name: Configurer MySQL pour ecouter sur {{ mysql_bind_address }}:{{ mysql_port }}
+  ansible.builtin.lineinfile:
+    path: "{{ mysql_config_file }}"
+    regexp: '^\s*bind-address\s*='
+    line: "bind-address = {{ mysql_bind_address }}"
+    insertafter: '^\[mysqld\]'
+    backup: true
+  notify: Redemarrer MySQL
+
+- name: S'assurer que le port {{ mysql_port }} est ecoute (skip-networking desactive)
+  ansible.builtin.lineinfile:
+    path: "{{ mysql_config_file }}"
+    regexp: '^\s*skip-networking'
+    state: absent
+    backup: true
+  notify: Redemarrer MySQL
+
+- name: Verifier si le datadir MySQL est initialise
+  ansible.builtin.stat:
+    path: "{{ mysql_datadir }}/mysql"
+  register: mysql_datadir_initialized
+
+- name: Initialiser le datadir MySQL si necessaire (famille Debian)
+  ansible.builtin.command:
+    cmd: "mariadb-install-db --user=mysql --datadir={{ mysql_datadir }}"
+    creates: "{{ mysql_datadir }}/mysql"
+  when: mysql_datadir_initialized.stat.exists == false and ansible_os_family == 'Debian'
+  notify: Redemarrer MySQL
+
+- name: Initialiser le datadir MySQL si necessaire (famille RedHat)
+  ansible.builtin.command:
+    cmd: "mysqld --initialize-insecure --user=mysql --datadir={{ mysql_datadir }}"
+    creates: "{{ mysql_datadir }}/mysql"
+  when: mysql_datadir_initialized.stat.exists == false and ansible_os_family == 'RedHat'
+  notify: Redemarrer MySQL
+
+- name: Demarrer et activer MySQL au boot
+  ansible.builtin.service:
+    name: "{{ mysql_service }}"
+    state: started
+    enabled: true
+
+- name: Forcer l'application de la configuration reseau avant de creer les comptes
+  ansible.builtin.meta: flush_handlers
+
+- name: Attendre que MySQL accepte les connexions sur le port {{ mysql_port }}
+  ansible.builtin.wait_for:
+    host: "127.0.0.1"
+    port: "{{ mysql_port }}"
+    timeout: 60
+
+- name: Supprimer les comptes root parasites (avant le changement de mot de passe)
+  community.mysql.mysql_user:
+    name: root
+    host: "{{ item }}"
+    state: absent
+    login_unix_socket: "{{ mysql_socket }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  loop:
+    - "{{ ansible_hostname }}"
+    - "127.0.0.1"
+    - "::1"
+  failed_when: false
+  no_log: true
+
+- name: Definir le mot de passe de root@localhost
+  community.mysql.mysql_user:
+    name: root
+    host: localhost
+    password: "{{ mysql_root_password }}"
+    login_unix_socket: "{{ mysql_socket }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: mysql_root_password | length > 0
+  no_log: true
+
+- name: Autoriser root a se connecter depuis les serveurs web (root@%)
+  community.mysql.mysql_user:
+    name: root
+    host: "%"
+    password: "{{ mysql_root_password }}"
+    priv: "*.*:ALL,GRANT"
+    state: present
+    column_case_sensitive: false
+    login_unix_socket: "{{ mysql_socket }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  no_log: true
+
+- name: Creer la base de donnees PrestaShop
+  community.mysql.mysql_db:
+    name: "{{ prestashop_db_name }}"
+    encoding: utf8mb4
+    collation: utf8mb4_general_ci
+    state: present
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_host: "127.0.0.1"
+  no_log: true
+
+- name: Retirer la base de test et les acces anonymes
+  community.mysql.mysql_db:
+    name: test
+    state: absent
+    login_unix_socket: "{{ mysql_socket }}"
+  failed_when: false
+
+- name: Ouvrir le port {{ mysql_port }} dans le pare-feu (ufw, si present)
+  community.general.ufw:
+    rule: allow
+    port: "{{ mysql_port }}"
+    proto: tcp
+  when: mysql_firewall_bins.results[0].stat.exists
+  failed_when: false
+
+- name: Ouvrir le port {{ mysql_port }} dans firewalld (si present)
+  ansible.posix.firewalld:
+    port: "{{ mysql_port }}/tcp"
+    permanent: true
+    state: enabled
+    immediate: true
+  when: mysql_firewall_bins.results[1].stat.exists
+  failed_when: false

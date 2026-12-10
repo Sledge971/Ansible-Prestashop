@@ -1,0 +1,18 @@
+---
+# Variables communes a toutes les machines
+
+# Identifiants MySQL crees par le role mysql et consommes par le role prestashop.
+# A surcharger en production (ansible-vault !).
+mysql_root_password: "RootPrestashop2024!"
+prestashop_db_name: "prestashop"
+prestashop_db_user: "root"
+prestashop_db_password: "{{ mysql_root_password }}"
+
+# Adresse du serveur de base de donnees, vue depuis le serveur web.
+# En multi-machines, surcharger avec l'IP du groupe [db], ex :
+#   ansible-playbook site.yml -e prestashop_db_host=192.168.56.20
+prestashop_db_host: "{{ hostvars[groups['db'][0]]['ansible_host'] | default(groups['db'][0]) }}"
+prestashop_db_port: 3306
+
+# Port HTTP du serveur web
+prestashop_http_port: 80

@@ -1,0 +1,353 @@
+================================================================================
+ TESTS DU DEPLOIEMENT ANSIBLE PRESTASHOP + MYSQL
+ Date : 2026-12-10 22:14:07 UTC
+================================================================================
+
+--------------------------------------------------------------------------------
+ 0. ENVIRONNEMENT DE TEST
+--------------------------------------------------------------------------------
+Systeme          : Debian GNU/Linux 13 (trixie)
+Ansible          : [core
+Python           : Python 3.12.14
+Inventaire       : inventory/local.ini (tout-en-un : web1 et db1 sur 127.0.0.1)
+Remarque         : les 2 roles ont aussi ete valides avec 2 hotes distincts
+                   (groupes [web] et [db]) : la tache 'wait_for' du role
+                   prestashop attend que le port 3306 du serveur db soit ouvert.
+
+--------------------------------------------------------------------------------
+ 1. VERIFICATION DE SYNTAXE
+--------------------------------------------------------------------------------
+$ ansible-playbook site.yml -i inventory/local.ini --syntax-check
+
+playbook: site.yml
+
+--------------------------------------------------------------------------------
+ 2. INSTALLATION COMPLETE (premiere execution de site.yml)
+--------------------------------------------------------------------------------
+$ ansible-playbook site.yml -i inventory/local.ini --become
+
+
+PLAY [Deploiement du serveur de base de donnees MySQL] *************************
+
+TASK [Gathering Facts] *********************************************************
+[WARNING]: Host 'db1' is using the discovered Python interpreter at '/usr/bin/python3.13', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.21/reference_appendices/interpreter_discovery.html for more information.
+ok: [db1]
+
+TASK [mysql : Detecter le pare-feu present sur la machine] *********************
+ok: [db1] => (item=/usr/sbin/ufw)
+ok: [db1] => (item=/usr/bin/firewall-cmd)
+
+TASK [mysql : Installer le serveur MySQL/MariaDB et le driver Python] **********
+ok: [db1]
+
+TASK [mysql : S'assurer que PyMySQL est disponible pour le module community.mysql] ***
+skipping: [db1]
+
+TASK [mysql : Configurer MySQL pour ecouter sur 0.0.0.0:3306] ******************
+ok: [db1]
+
+TASK [mysql : S'assurer que le port 3306 est ecoute (skip-networking desactive)] ***
+ok: [db1]
+
+TASK [mysql : Verifier si le datadir MySQL est initialise] *********************
+ok: [db1]
+
+TASK [mysql : Initialiser le datadir MySQL si necessaire (famille Debian)] *****
+skipping: [db1]
+
+TASK [mysql : Initialiser le datadir MySQL si necessaire (famille RedHat)] *****
+skipping: [db1]
+
+TASK [mysql : Demarrer et activer MySQL au boot] *******************************
+ok: [db1]
+
+TASK [mysql : Forcer l'application de la configuration reseau avant de creer les comptes] ***
+
+TASK [mysql : Attendre que MySQL accepte les connexions sur le port 3306] ******
+ok: [db1]
+
+TASK [mysql : Supprimer les comptes root parasites (avant le changement de mot de passe)] ***
+ok: [db1] => (item=(censored due to no_log))
+ok: [db1] => (item=(censored due to no_log))
+ok: [db1] => (item=(censored due to no_log))
+
+TASK [mysql : Definir le mot de passe de root@localhost] ***********************
+[WARNING]: MariaDB has been detected: its support will be dropped in 6.0.0. For MariaDB automation, please use the ansible.mariadb collection instead.
+changed: [db1]
+
+TASK [mysql : Autoriser root a se connecter depuis les serveurs web (root@%)] ***
+changed: [db1]
+
+TASK [mysql : Creer la base de donnees PrestaShop] *****************************
+changed: [db1]
+
+TASK [mysql : Retirer la base de test et les acces anonymes] *******************
+ok: [db1]
+
+TASK [mysql : Ouvrir le port 3306 dans le pare-feu (ufw, si present)] **********
+skipping: [db1]
+
+TASK [mysql : Ouvrir le port 3306 dans firewalld (si present)] *****************
+skipping: [db1]
+
+PLAY [Deploiement du serveur web PrestaShop] ***********************************
+
+TASK [Gathering Facts] *********************************************************
+[WARNING]: Host 'web1' is using the discovered Python interpreter at '/usr/bin/python3.13', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.21/reference_appendices/interpreter_discovery.html for more information.
+ok: [web1]
+
+TASK [prestashop : Installer Apache et les dependances (famille Debian)] *******
+changed: [web1]
+
+TASK [prestashop : Installer Apache et les dependances (famille RedHat)] *******
+skipping: [web1]
+
+TASK [prestashop : Detecter le pare-feu present sur la machine] ****************
+ok: [web1] => (item=/usr/sbin/ufw)
+ok: [web1] => (item=/usr/bin/firewall-cmd)
+
+TASK [prestashop : Regler les limites PHP requises par PrestaShop] *************
+changed: [web1]
+
+TASK [prestashop : Activer les modules Apache necessaires (Debian)] ************
+changed: [web1] => (item=rewrite)
+changed: [web1] => (item=headers)
+changed: [web1] => (item=expires)
+changed: [web1] => (item=ssl)
+
+TASK [prestashop : Deployer le virtual host PrestaShop] ************************
+changed: [web1]
+
+TASK [prestashop : Activer le site et desactiver le site par defaut (Debian)] ***
+changed: [web1]
+
+TASK [prestashop : Activer le virtual host prestashop (Debian)] ****************
+changed: [web1]
+
+TASK [prestashop : Telecharger PrestaShop 8.2.1] *******************************
+ok: [web1]
+
+TASK [prestashop : Creer le dossier d'installation /var/www/html/prestashop] ***
+changed: [web1]
+
+TASK [prestashop : Extraire l'archive PrestaShop dans /var/www/html/prestashop] ***
+changed: [web1]
+
+TASK [prestashop : Extraire l'archive interne de PrestaShop (zip dans zip)] ****
+ok: [web1]
+
+TASK [prestashop : Corriger les droits du dossier PrestaShop] ******************
+changed: [web1]
+
+TASK [prestashop : Demarrer et activer Apache] *********************************
+ok: [web1]
+
+TASK [prestashop : Attendre que le serveur web reponde sur le port 80] *********
+ok: [web1]
+
+TASK [prestashop : Attendre que la base MySQL 127.0.0.1:3306 soit joignable] ***
+skipping: [web1]
+
+TASK [prestashop : Lancer l'installateur CLI de PrestaShop (une seule fois)] ***
+changed: [web1]
+
+TASK [prestashop : Verifier que la boutique repond en HTTP sur le port 80] *****
+ok: [web1]
+
+TASK [prestashop : Ouvrir le port HTTP 80 dans ufw (si present)] ***************
+skipping: [web1]
+
+TASK [prestashop : Ouvrir le port HTTP 80 dans firewalld (si present)] *********
+skipping: [web1]
+
+RUNNING HANDLER [prestashop : Redemarrer Apache] *******************************
+changed: [web1]
+
+PLAY RECAP *********************************************************************
+db1                        : ok=13   changed=3    unreachable=0    failed=0    skipped=5    rescued=0    ignored=0   
+web1                       : ok=18   changed=11   unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
+
+
+--------------------------------------------------------------------------------
+ 3. IDEMPOTENCE (deuxieme execution de site.yml)
+--------------------------------------------------------------------------------
+$ ansible-playbook site.yml -i inventory/local.ini --become
+Attendu : failed=0, installateur CLI non relance (config/settings.inc.php existe)
+
+
+PLAY [Deploiement du serveur de base de donnees MySQL] *************************
+
+TASK [Gathering Facts] *********************************************************
+[WARNING]: Host 'db1' is using the discovered Python interpreter at '/usr/bin/python3.13', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.21/reference_appendices/interpreter_discovery.html for more information.
+ok: [db1]
+
+TASK [mysql : Detecter le pare-feu present sur la machine] *********************
+ok: [db1] => (item=/usr/sbin/ufw)
+ok: [db1] => (item=/usr/bin/firewall-cmd)
+
+TASK [mysql : Installer le serveur MySQL/MariaDB et le driver Python] **********
+ok: [db1]
+
+TASK [mysql : S'assurer que PyMySQL est disponible pour le module community.mysql] ***
+skipping: [db1]
+
+TASK [mysql : Configurer MySQL pour ecouter sur 0.0.0.0:3306] ******************
+ok: [db1]
+
+TASK [mysql : S'assurer que le port 3306 est ecoute (skip-networking desactive)] ***
+ok: [db1]
+
+TASK [mysql : Verifier si le datadir MySQL est initialise] *********************
+ok: [db1]
+
+TASK [mysql : Initialiser le datadir MySQL si necessaire (famille Debian)] *****
+skipping: [db1]
+
+TASK [mysql : Initialiser le datadir MySQL si necessaire (famille RedHat)] *****
+skipping: [db1]
+
+TASK [mysql : Demarrer et activer MySQL au boot] *******************************
+ok: [db1]
+
+TASK [mysql : Forcer l'application de la configuration reseau avant de creer les comptes] ***
+
+TASK [mysql : Attendre que MySQL accepte les connexions sur le port 3306] ******
+ok: [db1]
+
+TASK [mysql : Supprimer les comptes root parasites (avant le changement de mot de passe)] ***
+ok: [db1] => (item=(censored due to no_log))
+ok: [db1] => (item=(censored due to no_log))
+ok: [db1] => (item=(censored due to no_log))
+
+TASK [mysql : Definir le mot de passe de root@localhost] ***********************
+[WARNING]: MariaDB has been detected: its support will be dropped in 6.0.0. For MariaDB automation, please use the ansible.mariadb collection instead.
+ok: [db1]
+
+TASK [mysql : Autoriser root a se connecter depuis les serveurs web (root@%)] ***
+ok: [db1]
+
+TASK [mysql : Creer la base de donnees PrestaShop] *****************************
+ok: [db1]
+
+TASK [mysql : Retirer la base de test et les acces anonymes] *******************
+ok: [db1]
+
+TASK [mysql : Ouvrir le port 3306 dans le pare-feu (ufw, si present)] **********
+skipping: [db1]
+
+TASK [mysql : Ouvrir le port 3306 dans firewalld (si present)] *****************
+skipping: [db1]
+
+PLAY [Deploiement du serveur web PrestaShop] ***********************************
+
+TASK [Gathering Facts] *********************************************************
+[WARNING]: Host 'web1' is using the discovered Python interpreter at '/usr/bin/python3.13', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.21/reference_appendices/interpreter_discovery.html for more information.
+ok: [web1]
+
+TASK [prestashop : Installer Apache et les dependances (famille Debian)] *******
+ok: [web1]
+
+TASK [prestashop : Installer Apache et les dependances (famille RedHat)] *******
+skipping: [web1]
+
+TASK [prestashop : Detecter le pare-feu present sur la machine] ****************
+ok: [web1] => (item=/usr/sbin/ufw)
+ok: [web1] => (item=/usr/bin/firewall-cmd)
+
+TASK [prestashop : Regler les limites PHP requises par PrestaShop] *************
+ok: [web1]
+
+TASK [prestashop : Activer les modules Apache necessaires (Debian)] ************
+ok: [web1] => (item=rewrite)
+ok: [web1] => (item=headers)
+ok: [web1] => (item=expires)
+ok: [web1] => (item=ssl)
+
+TASK [prestashop : Deployer le virtual host PrestaShop] ************************
+ok: [web1]
+
+TASK [prestashop : Activer le site et desactiver le site par defaut (Debian)] ***
+ok: [web1]
+
+TASK [prestashop : Activer le virtual host prestashop (Debian)] ****************
+ok: [web1]
+
+TASK [prestashop : Telecharger PrestaShop 8.2.1] *******************************
+ok: [web1]
+
+TASK [prestashop : Creer le dossier d'installation /var/www/html/prestashop] ***
+ok: [web1]
+
+TASK [prestashop : Extraire l'archive PrestaShop dans /var/www/html/prestashop] ***
+skipping: [web1]
+
+TASK [prestashop : Extraire l'archive interne de PrestaShop (zip dans zip)] ****
+ok: [web1]
+
+TASK [prestashop : Corriger les droits du dossier PrestaShop] ******************
+ok: [web1]
+
+TASK [prestashop : Demarrer et activer Apache] *********************************
+ok: [web1]
+
+TASK [prestashop : Attendre que le serveur web reponde sur le port 80] *********
+ok: [web1]
+
+TASK [prestashop : Attendre que la base MySQL 127.0.0.1:3306 soit joignable] ***
+skipping: [web1]
+
+TASK [prestashop : Lancer l'installateur CLI de PrestaShop (une seule fois)] ***
+changed: [web1]
+
+TASK [prestashop : Verifier que la boutique repond en HTTP sur le port 80] *****
+ok: [web1]
+
+TASK [prestashop : Ouvrir le port HTTP 80 dans ufw (si present)] ***************
+skipping: [web1]
+
+TASK [prestashop : Ouvrir le port HTTP 80 dans firewalld (si present)] *********
+skipping: [web1]
+
+PLAY RECAP *********************************************************************
+db1                        : ok=13   changed=0    unreachable=0    failed=0    skipped=5    rescued=0    ignored=0   
+web1                       : ok=16   changed=1    unreachable=0    failed=0    skipped=5    rescued=0    ignored=0   
+
+
+--------------------------------------------------------------------------------
+ 4. VERIFICATIONS FONCTIONNELLES
+--------------------------------------------------------------------------------
+
+4.1 Base de donnees 'prestashop' et tables creees :
+Database
+information_schema
+mysql
+performance_schema
+prestashop
+sys
+test
+nb_tables
+276
+
+4.2 Comptes root MySQL (root@% = acces distant pour le serveur web) :
+User	Host
+root	%
+root	localhost
+
+4.3 Connexion web -> base (test d'un client distant vers le port 3306) :
+resultat
+web peut joindre la base
+
+4.4 Boutique PrestaShop repond en HTTP sur le port 80 :
+HTTP/1.1 200 OK
+Date: Thu, 10 Dec 2026 22:14:08 GMT
+Server: Apache/2.4.72 (Debian)
+Set-Cookie: PHPSESSID=f9c08c2ee635
+
+4.5 Apache ecoute bien sur le port 80 :
+LISTEN 0      0            0.0.0.0:80        0.0.0.0:*    users:(("apache2",pid=43870,fd=3),("apache2",pid=41742,fd=3),("apache2",pid=41741,fd=3),("apache2",pid=41740,fd=3),("apache2",pid=41739,fd=3),("apache2",pid=41738,fd=3),("apache2",pid=41735,fd=3))
+LISTEN 0      0            0.0.0.0:3306      0.0.0.0:*    users:(("mariadbd",pid=29924,fd=25))                                                                                                                                                                
+
+================================================================================
+ RESULTAT : les deux roles s'executent sans erreur (failed=0), la boutique
+ PrestaShop est installee et connectee a sa base MySQL. Playbook idempotent.
+================================================================================

@@ -1,0 +1,17 @@
+---
+# Orchestration : le role mysql s'applique au groupe [db],
+# le role prestashop au groupe [web]. Ce dernier attend que la
+# base soit prete avant l'installation de PrestaShop.
+- name: Deploiement du serveur de base de donnees MySQL
+  hosts: db
+  become: true
+  roles:
+    - role: mysql
+      tags: [mysql, db]
+
+- name: Deploiement du serveur web PrestaShop
+  hosts: web
+  become: true
+  roles:
+    - role: prestashop
+      tags: [prestashop, web]

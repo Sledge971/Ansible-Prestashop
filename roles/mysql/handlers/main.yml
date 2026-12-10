@@ -1,0 +1,5 @@
+---
+- name: Redemarrer MySQL
+  ansible.builtin.service:
+    name: "{{ mysql_service }}"
+    state: restarted

@@ -1,0 +1,20 @@
+---
+# Valeurs par defaut du role mysql
+mysql_root_password: "RootPrestashop2024!"
+prestashop_db_name: "prestashop"
+mysql_bind_address: "0.0.0.0"
+mysql_port: 3306
+mysql_service: >-
+  {{ 'mariadb' if ansible_os_family == 'Debian' else 'mysqld' }}
+mysql_pkg_server: >-
+  {{ 'default-mysql-server' if ansible_os_family == 'Debian' else 'mysql-server' }}
+mysql_pkg_python: >-
+  {{ 'python3-pymysql' if ansible_os_family == 'Debian' else 'python3-PyMySQL' }}
+mysql_config_file: >-
+  {{ '/etc/mysql/mariadb.conf.d/50-server.cnf'
+     if ansible_os_family == 'Debian' else '/etc/my.cnf.d/mysql-server.cnf' }}
+mysql_socket: >-
+  {{ '/run/mysqld/mysqld.sock'
+     if ansible_os_family == 'Debian' else '/var/lib/mysql/mysql.sock' }}
+mysql_datadir: >-
+  {{ '/var/lib/mysql' }}

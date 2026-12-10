@@ -1,0 +1,26 @@
+---
+# Valeurs par defaut du role prestashop
+prestashop_version: "8.2.1"
+prestashop_download_url: "https://github.com/PrestaShop/PrestaShop/releases/download/{{ prestashop_version }}/prestashop_{{ prestashop_version }}.zip"
+prestashop_install_dir: "/var/www/html/prestashop"
+prestashop_http_port: 80
+prestashop_server_name: "prestashop.local"
+
+# Connexion a la base (fournies par group_vars/all.yml, surchargeables)
+prestashop_db_host: "127.0.0.1"
+prestashop_db_port: 3306
+prestashop_db_name: "prestashop"
+prestashop_db_user: "root"
+prestashop_db_password: "RootPrestashop2024!"
+
+# Parametres de la boutique crees par l'installateur CLI
+prestashop_shop_name: "Ma Boutique"
+prestashop_shop_country: "fr"
+prestashop_shop_language: "fr"
+prestashop_admin_email: "admin@example.com"
+prestashop_admin_password: "AdminPrestashop2024!"
+prestashop_domain: "prestashop.local"
+
+php_version: ""   # detecte automatiquement depuis les depots de l'OS
+apache_service: >-
+  {{ 'apache2' if ansible_os_family == 'Debian' else 'httpd' }}

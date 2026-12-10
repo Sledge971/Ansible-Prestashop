@@ -1,0 +1,14 @@
+<VirtualHost *:{{ prestashop_http_port }}>
+    ServerName {{ prestashop_server_name }}
+    ServerAdmin webmaster@{{ prestashop_domain }}
+    DocumentRoot {{ prestashop_install_dir }}
+
+    <Directory {{ prestashop_install_dir }}>
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+
+    ErrorLog ${APACHE_LOG_DIR}/prestashop_error.log
+    CustomLog ${APACHE_LOG_DIR}/prestashop_access.log combined
+</VirtualHost>
